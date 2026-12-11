@@ -1,0 +1,32 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "win-msvc",
+      "displayName": "Windows x64 (Visual Studio 2022)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/win-msvc"
+    },
+    {
+      "name": "win-mingw",
+      "displayName": "Windows x64 (MinGW, Release)",
+      "generator": "MinGW Makefiles",
+      "binaryDir": "${sourceDir}/build/win-mingw",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "cross-mingw",
+      "displayName": "Linux -> Windows x64 cross (CI)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/cross-mingw",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-mingw64.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "win-msvc-release", "configurePreset": "win-msvc", "configuration": "Release" },
+    { "name": "win-mingw", "configurePreset": "win-mingw" },
+    { "name": "cross-mingw", "configurePreset": "cross-mingw" }
+  ]
+}

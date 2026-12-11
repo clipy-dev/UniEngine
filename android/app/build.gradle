@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+def uniGame = project.findProperty('uniGame') ?: 'sample'
+def repoRoot = file('../..')
+
+android {
+    namespace 'dev.clipy.uniengine'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId "dev.clipy.uniengine.${uniGame}"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DUNI_GAME=${uniGame}", '-DANDROID_STL=c++_static'
+                cppFlags '-std=c++20'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            // 與 Windows 共用同一份 CMakeLists.txt
+            path new File(repoRoot, 'CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = [new File(repoRoot, "games/${uniGame}/assets")]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
