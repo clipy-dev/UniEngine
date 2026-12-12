@@ -1,0 +1,47 @@
+#!/bin/sh
+# UniEngine 命令列工具（Linux / macOS）。第一次執行會自動下載 Zig 並編譯 uni。
+set -e
+UNI_ROOT="$(cd "$(dirname "$0")" && pwd)"
+export UNI_ROOT
+UNI="$UNI_ROOT/.uni"
+ZIG="${UNI_ZIG:-$UNI/zig/zig}"
+
+if [ ! -x "$ZIG" ]; then
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64)  URL=https://files.pythonhosted.org/packages/59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3/ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl
+                       SHA=ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54 ;;
+        Linux-aarch64) URL=https://files.pythonhosted.org/packages/91/72/bb7c4f098ba3e535fa2ebefd9f26327ba63fb0672562959255cb5dd37aff/ziglang-0.17.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl
+                       SHA=b7c5f02fccd40f89b999ee16a1f5ddced56e6182370f8affe494bcf8a28cf07e ;;
+        Darwin-arm64)  URL=https://files.pythonhosted.org/packages/ea/e1/4a9a97324fcf2d292c14a2e0121ea0df86c01d0c307ea24fa35aebaccd15/ziglang-0.17.1-py3-none-macosx_13_0_arm64.whl
+                       SHA=09953b6af7f64168b915180a42774f520f92d86ef6331b28e33915c7e1f0bb23 ;;
+        Darwin-x86_64) URL=https://files.pythonhosted.org/packages/17/f6/f4dfc8cf0e510980fda251a8edf99823b9446f5d7a2a6a24801e55e09c28/ziglang-0.17.1-py3-none-macosx_13_0_x86_64.whl
+                       SHA=4e0b4b9c02b8d0d220e9948010f860b62ff11d96abb39762eca5fa2ef3f7bc97 ;;
+        *) echo "不支援的系統: $(uname -s)-$(uname -m)"; exit 1 ;;
+    esac
+    echo "==> 第一次使用：下載 Zig 0.17.1 編譯器（約 100MB，只需要一次）"
+    mkdir -p "$UNI/download"
+    curl -fL --progress-bar -o "$UNI/download/zig.zip" "$URL"
+    if command -v sha256sum >/dev/null; then GOT=$(sha256sum "$UNI/download/zig.zip" | cut -d' ' -f1); else GOT=$(shasum -a 256 "$UNI/download/zig.zip" | cut -d' ' -f1); fi
+    [ "$GOT" = "$SHA" ] || { rm -f "$UNI/download/zig.zip"; echo "Zig 下載檔案的 SHA-256 不符，請重試"; exit 1; }
+    rm -rf "$UNI/download/x" "$UNI/zig"
+    mkdir -p "$UNI/download/x"
+    unzip -q "$UNI/download/zig.zip" -d "$UNI/download/x"
+    mv "$UNI/download/x/ziglang" "$UNI/zig"
+    chmod +x "$UNI/zig/zig"
+    rm -rf "$UNI/download"
+fi
+export UNI_ZIG="$ZIG"
+
+EXE="$UNI/bin/uni"
+STALE=0
+[ -x "$EXE" ] || STALE=1
+if [ $STALE = 0 ] && [ -n "$(find "$UNI_ROOT/tools/uni" "$UNI_ROOT/engine/uni/core/pak_format.h" -newer "$EXE" 2>/dev/null | head -1)" ]; then STALE=1; fi
+if [ $STALE = 1 ]; then
+    echo "==> 編譯 uni 命令列工具"
+    mkdir -p "$UNI/bin" "$UNI/cli-obj"
+    INC="-I$UNI_ROOT/engine -I$UNI_ROOT/third_party/micro-ecc -I$UNI_ROOT/third_party/stb"
+    "$ZIG" cc -O2 -w $INC -c "$UNI_ROOT/third_party/micro-ecc/uECC.c" -o "$UNI/cli-obj/uECC.o"
+    "$ZIG" cc -O2 -w $INC -c "$UNI_ROOT/tools/uni/stb_zlib.c" -o "$UNI/cli-obj/stb_zlib.o"
+    "$ZIG" c++ -std=c++20 -O2 $INC "$UNI_ROOT"/tools/uni/*.cpp "$UNI/cli-obj/uECC.o" "$UNI/cli-obj/stb_zlib.o" -o "$EXE"
+fi
+exec "$EXE" "$@"

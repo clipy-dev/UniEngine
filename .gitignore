@@ -1,12 +1,5 @@
-build/
+.uni/
+out/
+*.user
 .vs/
 .vscode/
-*.user
-android/.gradle/
-android/.idea/
-android/local.properties
-android/app/build/
-android/app/.cxx/
-android/build/
-*.apk
-*.aab

@@ -1,7 +1,9 @@
 #include "uni/engine.h"
+#include "uni/platform/platform.h"
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace uni {
 
@@ -10,11 +12,47 @@ Engine::Engine(Game* game) : game_(game) {
     if (config_.virtualWidth <= 0) config_.virtualWidth = 320;
     if (config_.virtualHeight <= 0) config_.virtualHeight = 180;
     if (config_.updateHz <= 0) config_.updateHz = 60;
-    UNI_INFO("UniEngine 0.1.0 | game \"%s\" %dx%d @%dHz", config_.title, config_.virtualWidth,
-             config_.virtualHeight, config_.updateHz);
+    UNI_INFO("UniEngine 0.2.0 | game \"%s\" %dx%d @%dHz", config_.title, config_.virtualWidth, config_.virtualHeight,
+             config_.updateHz);
+
+    storage::setGameTitle(config_.title);
+    const std::string pak = platform::defaultPakPath();
+    if (!pak.empty()) vfs::mountPak(pak);
+
+    touch_ = platform::isTouchDevice();
+    input_.setTouchDevice(touch_);
+    audio_.start();
 }
 
 Engine::~Engine() { shutdown(); }
+
+Font& Engine::defaultFont() {
+    if (!defaultFontTried_) {
+        defaultFontTried_ = true;
+        defaultFont_.loadSystem();
+    }
+    return defaultFont_;
+}
+
+Texture Engine::loadTexture(std::string_view path, Filter filter) {
+    Image img;
+    if (!loadImage(path, img)) return {};
+    return renderer_.createTexture(img, filter);
+}
+
+bool Engine::loadAtlas(TextureAtlas& out, std::initializer_list<std::string_view> paths, Filter filter) {
+    std::vector<TextureAtlas::Entry> entries;
+    for (auto p : paths) {
+        TextureAtlas::Entry e;
+        if (!loadImage(p, e.image)) return false;
+        std::string name(p);
+        if (auto slash = name.find_last_of('/'); slash != std::string::npos) name = name.substr(slash + 1);
+        if (auto dot = name.find_last_of('.'); dot != std::string::npos) name = name.substr(0, dot);
+        e.name = name;
+        entries.push_back(std::move(e));
+    }
+    return out.build(renderer_, std::move(entries), filter);
+}
 
 bool Engine::initGraphics(int fbWidth, int fbHeight) {
     if (!renderer_.init()) {
@@ -22,6 +60,7 @@ bool Engine::initGraphics(int fbWidth, int fbHeight) {
         return false;
     }
     graphicsReady_ = true;
+    fbWidth_ = fbHeight_ = 0;
     resize(fbWidth, fbHeight);
     lastTime_ = -1.0;
 
@@ -61,8 +100,8 @@ void Engine::updateViewport() {
 }
 
 void Engine::pushEvent(InputEvent e) {
-    if (e.type != InputEventType::KeyDown && e.type != InputEventType::KeyUp) {
-        // 畫面像素 -> 虛擬座標（扣掉黑邊、除以縮放）
+    if (e.type == InputEventType::PointerDown || e.type == InputEventType::PointerUp ||
+        e.type == InputEventType::PointerMove || e.type == InputEventType::PointerCancel) {
         const float s = viewport_.scale > 0.0f ? viewport_.scale : 1.0f;
         e.x = (e.x - viewport_.x) / s;
         e.y = (e.y - viewport_.y) / s;
@@ -79,7 +118,6 @@ void Engine::frame(double now) {
     if (dt > 0.25) dt = 0.25;  // 避免卡頓後「死亡螺旋」
     if (dt < 0.0) dt = 0.0;
 
-    // FPS
     fpsTimer_ += dt;
     ++fpsFrames_;
     if (fpsTimer_ >= 1.0) {
@@ -92,6 +130,7 @@ void Engine::frame(double now) {
     if (!paused_) {
         accumulator_ += dt;
         while (accumulator_ >= step) {
+            input_.beginStep();
             game_->onUpdate(*this, static_cast<float>(step));
             input_.endStep();
             accumulator_ -= step;
@@ -103,12 +142,17 @@ void Engine::frame(double now) {
     renderer_.beginFrame(fbWidth_, fbHeight_, viewport_, config_.virtualWidth, config_.virtualHeight,
                          config_.clearColor, config_.letterboxColor);
     game_->onRender(*this, renderer_, alpha);
+    if (input_.virtualControlsActive()) {
+        renderer_.setScreenSpace();
+        input_.drawVirtualControls(renderer_, &defaultFont());
+    }
     renderer_.endFrame();
 }
 
 void Engine::pause() {
     if (paused_) return;
     paused_ = true;
+    audio_.setPaused(true);
     if (gameInitialized_) game_->onPause(*this);
 }
 
@@ -117,15 +161,17 @@ void Engine::resume() {
     paused_ = false;
     lastTime_ = -1.0;  // 不把暫停期間算進 dt
     input_.reset();
+    audio_.setPaused(false);
     if (gameInitialized_) game_->onResume(*this);
 }
 
 void Engine::shutdown() {
     if (!game_) return;
+    audio_.shutdown();
     if (gameInitialized_) game_->onShutdown(*this);
-    shutdownGraphics(!graphicsReady_);
-    delete game_;
+    delete game_;  // 遊戲的貼圖 / 字型在此釋放（renderer 仍存在）
     game_ = nullptr;
+    shutdownGraphics(!graphicsReady_);
     UNI_INFO("UniEngine shutdown");
 }
 

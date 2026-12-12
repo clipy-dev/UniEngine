@@ -1,10 +1,10 @@
 #pragma once
 // 統一 OpenGL 入口：
-//   Android -> OpenGL ES 3.0（系統標頭）
+//   Android / Headless(Linux 測試) -> OpenGL ES 3.0（系統標頭）
 //   Windows -> OpenGL 3.3 Core（opengl32 只有 1.1，其餘函式自己載入）
 // 引擎的 shader 以 GLSL ES 3.00 撰寫，加上 UNI_GLSL_HEADER 即可兩邊共用。
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(UNI_HEADLESS)
 
 #include <GLES3/gl3.h>
 #define UNI_GLSL_HEADER "#version 300 es\nprecision mediump float;\n"
@@ -34,6 +34,12 @@ typedef std::ptrdiff_t GLintptr;
 #define GL_LINK_STATUS          0x8B82
 #define GL_INFO_LOG_LENGTH      0x8B84
 #endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE        0x812F
+#endif
+#ifndef GL_TEXTURE0
+#define GL_TEXTURE0             0x84C0
+#endif
 
 // X-macro：回傳型別、名稱、參數
 #define UNI_GL_FUNCS(X)                                                                    \
@@ -61,7 +67,9 @@ typedef std::ptrdiff_t GLintptr;
     X(void,   glDeleteProgram,       (GLuint program))                                     \
     X(void,   glUseProgram,          (GLuint program))                                     \
     X(GLint,  glGetUniformLocation,  (GLuint program, const GLchar* name))                 \
-    X(void,   glUniformMatrix4fv,    (GLint location, GLsizei count, GLboolean transpose, const GLfloat* value))
+    X(void,   glUniformMatrix4fv,    (GLint location, GLsizei count, GLboolean transpose, const GLfloat* value)) \
+    X(void,   glUniform1i,           (GLint location, GLint v0))                           \
+    X(void,   glActiveTexture,       (GLenum texture))
 
 #define UNI_GL_DECLARE(ret, name, args)       \
     typedef ret(APIENTRY* PFN_uni_##name) args; \
